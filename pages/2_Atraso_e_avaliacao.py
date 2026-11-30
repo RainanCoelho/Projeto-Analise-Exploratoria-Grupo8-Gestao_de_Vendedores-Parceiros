@@ -83,8 +83,12 @@ else:
     fig2.update_layout(margin=dict(l=0, r=10, t=30, b=0))
     st.plotly_chart(fig2, width="stretch")
 
-    corr = validos["taxa"].corr(validos["nota_media"], method="spearman")
-    st.metric("Correlação de Spearman (taxa de atraso × nota média)", fmt_num(corr),
+    # Spearman é a correlação de Pearson dos postos médios em caso de empate.
+    postos = validos[["taxa", "nota_media"]].dropna().rank(method="average")
+    corr = "—"
+    if (postos.nunique() > 1).all():
+        corr = fmt_num(postos["taxa"].corr(postos["nota_media"], method="pearson"))
+    st.metric("Correlação de Spearman (taxa de atraso × nota média)", corr,
               help="Vai de -1 a 1. Negativa: quanto maior a taxa de atraso, menor a nota média. "
                    "Perto de 0: sem relação clara. Correlação não prova causa.")
 
