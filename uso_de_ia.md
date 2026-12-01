@@ -22,3 +22,4 @@ Nós do grupo Grupo 8 Gestão de Vendedores Parceiros, declaramos que neste arqu
  - Rainan Araújo Coelho: 01/12/2026
  - Arthur Andrade Lima: 01/12/2026
  - Iago Frânquel Freitas Sousa: 01/12/2026
+ - Thiago Borges Menezes Silva: 01/12/2026
