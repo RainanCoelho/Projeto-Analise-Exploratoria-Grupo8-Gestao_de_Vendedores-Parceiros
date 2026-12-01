@@ -5,7 +5,7 @@ A escolha dos critérios e a conclusão são da equipe.
 
 Código gerado/adaptado com IA: ver uso_de_ia.md.
 """
-import pandas as pd  # [IA]
+import pandas as pd  # [IA] registro 15
 import plotly.express as px
 import streamlit as st
 
@@ -17,13 +17,13 @@ from utils import (
     fmt_int,
     mostrar_conclusao,
     resumo_mensal_por_vendedor,
-)  # [IA]
+)  # [IA] registro 15
 
-st.set_page_config(page_title="Critérios de acompanhamento", page_icon="📋", layout="wide")  # [IA] registro 1
+st.set_page_config(page_title="Critérios de acompanhamento", page_icon="📋", layout="wide")  # [IA] registro 12
 
-itens, texto_periodo = dados_filtrados(manter_itens=True)  # [IA]
+pedidos, texto_periodo = dados_filtrados()  
 
-# [IA] Limites mensais configuráveis.
+# [IA] registro 15. Limites mensais configuráveis.
 st.sidebar.divider()
 st.sidebar.subheader("Critérios mensais")
 vol_min = st.sidebar.number_input("Volume mínimo de pedidos medidos", min_value=1, value=30, step=1)
@@ -32,8 +32,8 @@ lim_taxa = st.sidebar.slider("Taxa de atraso a partir de", 0, 100, 20, 1, format
 st.title("📋 Que critérios objetivos podem acompanhar ou advertir vendedores?")
 st.caption(texto_periodo)
 
-# [IA] Cada vendedor aparece uma vez nos indicadores, pela maior situação no recorte.
-mensal = resumo_mensal_por_vendedor(itens, vol_min, lim_taxa)
+# [IA] registro 15. Cada vendedor aparece uma vez nos indicadores, pela maior situação no recorte.
+mensal = resumo_mensal_por_vendedor(pedidos, vol_min, lim_taxa)  
 mensal["situacao_periodo"] = mensal.groupby("seller_id")["situacao"].transform("max")
 vendedores = mensal.drop_duplicates("seller_id")
 contagens = vendedores["situacao_periodo"].value_counts()
@@ -54,7 +54,7 @@ if mensal.empty:
 elif not mensal["volume_minimo_atingido"].any():
     st.info(f"Nenhum vendedor atingiu {vol_min} pedidos com despacho medido em um mês do recorte.")
 
-# [IA] A taxa geral usa a soma dos volumes e dos atrasos de cada mês.
+# [IA] registro 15. A taxa geral usa a soma dos volumes e dos atrasos de cada mês.
 st.subheader("Evolução mensal dos atrasos")
 if mensal["volume"].sum() == 0:
     st.info("Não há pedidos com despacho medido para calcular a evolução da taxa.")
@@ -85,7 +85,7 @@ else:
         "abaixo do volume mínimo. Meses sem medição aparecem como lacunas."
     )
 
-# [IA] A tabela mostra os meses sinalizados e o CSV inclui todas as situações.
+# [IA] registro 15. A tabela mostra os meses sinalizados e o CSV inclui todas as situações.
 st.subheader("Vendedores sinalizados")
 mensal = mensal.sort_values(
     ["mes", "situacao", "taxa", "volume", "seller_id"], ascending=[False, False, False, False, True]

@@ -8,11 +8,11 @@ import streamlit as st
 
 import conclusoes
 from utils import (AZUL, VERMELHO, cartoes_cobertura, dados_filtrados, fmt_int, fmt_pct,
-                   mostrar_conclusao, resumo_por_vendedor)  # [IA] registro 1
+                   mostrar_conclusao, resumo_por_vendedor)  # [IA] registro 12
 
-st.set_page_config(page_title="Quem mais atrasa", page_icon="⏱️", layout="wide")  # [IA] registro 1
+st.set_page_config(page_title="Quem mais atrasa", page_icon="⏱️", layout="wide")  # [IA] registro 12
 
-pedidos, texto_periodo = dados_filtrados()  # [IA] registro 1
+pedidos, texto_periodo = dados_filtrados()  # [IA] registro 12
 
 st.sidebar.divider()
 st.sidebar.subheader("Ranking")
@@ -23,14 +23,15 @@ top_n = st.sidebar.slider("Vendedores nos gráficos", 5, 50, 15)
 st.title("⏱️ Quais vendedores mais atrasam o despacho dos pedidos?")
 st.caption(texto_periodo)
 
-resumo = resumo_por_vendedor(pedidos)  # [IA] registro 1
+resumo = resumo_por_vendedor(pedidos)  # [IA] registro 12
 validos = resumo[resumo["volume"] >= vol_min]
 n_elig = int(pedidos["flag_despacho_atrasado"].notna().sum())
 taxa_geral = pedidos["flag_despacho_atrasado"].mean()
 
 st.subheader("Cobertura dos dados")
 cartoes_cobertura(pedidos, resumo, vol_min)
-st.caption(f"Taxa geral de despacho atrasado no filtro: **{fmt_pct(taxa_geral)}** "
+taxa_geral_texto = fmt_pct(taxa_geral) if n_elig else "—"  # [IA]
+st.caption(f"Taxa geral de despacho atrasado no filtro: **{taxa_geral_texto}** "
            f"({fmt_int(pedidos['flag_despacho_atrasado'].sum())} de {fmt_int(n_elig)} pedidos medidos).")
 
 if validos.empty:
@@ -40,7 +41,7 @@ if validos.empty:
 st.divider()
 col_a, col_b = st.columns(2)
 
-with col_a:  # [IA] registro 1
+with col_a:  # [IA] registro 12
     st.subheader("Maiores taxas de atraso")
     topo = validos.sort_values(["taxa", "volume"], ascending=False).head(top_n).sort_values("taxa")
     fig = px.bar(topo, x="taxa", y="id_curto", orientation="h",
@@ -57,7 +58,7 @@ with col_a:  # [IA] registro 1
     st.plotly_chart(fig, width="stretch")
     st.caption(f"Vendedores com pelo menos {vol_min} pedidos medidos. A linha tracejada é a taxa geral.")
 
-with col_b:  # [IA] registro 1
+with col_b:  # [IA] registro 12
     st.subheader("Maior quantidade de pedidos atrasados")
     topo = validos.sort_values(["atrasados", "taxa"], ascending=False).head(top_n).sort_values("atrasados")
     fig2 = px.bar(topo, x="atrasados", y="id_curto", orientation="h",
@@ -72,7 +73,7 @@ with col_b:  # [IA] registro 1
     st.caption("Ordenado pelo número absoluto de pedidos atrasados.")
 
 st.divider()
-st.subheader("Tabela por vendedor")  # [IA] registro 1
+st.subheader("Tabela por vendedor")  # [IA] registro 12
 tabela = validos.rename(columns={
     "seller_id": "ID do vendedor", "volume": "Pedidos medidos", "atrasados": "Pedidos atrasados",
     "taxa": "Taxa de atraso", "mediana_atraso": "Mediana do atraso (dias)",

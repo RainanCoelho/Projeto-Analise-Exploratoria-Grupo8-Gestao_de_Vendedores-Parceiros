@@ -3,6 +3,8 @@
 (seção 7.1 do enunciado).
 """
 
+# [IA] registro 14. Revisão gramatical das conclusões escritas pela equipe.
+
 # Pergunta 1: Quais vendedores mais atrasam o despacho dos pedidos?
 CONCLUSAO_PERGUNTA_1 = "O vendedor 48efc9d9 apresentou a maior taxa de atraso, com 28 dos 33 pedidos realizados fora do prazo, representando 84,85%. Esse percentual está significativamente acima da média geral de 9,0%, evidenciando a necessidade de acompanhamento individual desse vendedor."
 

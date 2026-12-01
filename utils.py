@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-# [IA] registro 1
+# [IA] registro 12
 CSV_PADRAO = Path(__file__).parent / "tabela_analitica.csv"
 
 COLUNAS = [
@@ -21,21 +21,21 @@ VERMELHO = "#c0504d"
 
 
 # ---------- Formatação ----------
-def fmt_int(n) -> str:  # [IA] registro 1
+def fmt_int(n) -> str:  # [IA] registro 12
     return f"{int(n):,}".replace(",", ".")
 
 
-def fmt_pct(x, casas: int = 1) -> str:  # [IA] registro 1
+def fmt_pct(x, casas: int = 1) -> str:  # [IA] registro 12
     return f"{x * 100:.{casas}f}%".replace(".", ",")
 
 
-def fmt_num(x, casas: int = 2) -> str:  # [IA] registro 1
+def fmt_num(x, casas: int = 2) -> str:  # [IA] registro 12
     return f"{x:.{casas}f}".replace(".", ",")
 
 
 # ---------- Dados ----------
 @st.cache_data(show_spinner="Carregando dados…")
-def carregar_dados(fonte) -> pd.DataFrame:  # [IA] registro 2
+def carregar_dados(fonte) -> pd.DataFrame:  # [IA] registro 13
     """Lê uma tabela analítica. `fonte` é o caminho do CSV do repositório ou os bytes de um upload.
     Cada linha = item de pedido. Levanta ValueError se faltarem colunas ou datas válidas."""
     abrir = (lambda: io.BytesIO(fonte)) if isinstance(fonte, bytes) else (lambda: fonte)
@@ -45,7 +45,7 @@ def carregar_dados(fonte) -> pd.DataFrame:  # [IA] registro 2
     if faltando:
         raise ValueError("Colunas ausentes no CSV: " + ", ".join(faltando))
 
-    df = pd.read_csv(abrir(), usecols=COLUNAS, dtype={"order_id": str, "seller_id": str})  # [IA]
+    df = pd.read_csv(abrir(), usecols=COLUNAS, dtype={"order_id": str, "seller_id": str})  # [IA] registro 15
     df["order_purchase_timestamp"] = pd.to_datetime(df["order_purchase_timestamp"], errors="coerce")
     df = df.dropna(subset=["order_purchase_timestamp"])  # sem data de compra não entra em nenhum filtro
     if df.empty:
@@ -55,17 +55,17 @@ def carregar_dados(fonte) -> pd.DataFrame:  # [IA] registro 2
     return df
 
 
-def obter_dados() -> pd.DataFrame:  # [IA] registro 2
+def obter_dados() -> pd.DataFrame:  # [IA] registro 13
     """Escolhe a base: CSV enviado pelo usuário (guardado na sessão, vale para todas as páginas)
     ou, se não houver upload, o CSV do repositório."""
     st.sidebar.subheader("Dados")
-    versao_envio = st.session_state.get("csv_widget_versao", 0)  # [IA]
+    versao_envio = st.session_state.get("csv_widget_versao", 0)  # [IA] registro 15
     envio = st.sidebar.file_uploader(
-        "Testar com outro CSV", type="csv", key=f"csv_envio_{versao_envio}",  # [IA]
+        "Testar com outro CSV", type="csv", key=f"csv_envio_{versao_envio}",  # [IA] registro 15
         help="Precisa ter a mesma estrutura da tabela analítica final (saída do pipeline), "
              f"com as colunas: {', '.join(COLUNAS)}.")
 
-    # [IA] Um arquivo reenviado com o mesmo nome pode ter conteúdo diferente.
+    # [IA] registro 15. Um arquivo reenviado com o mesmo nome pode ter conteúdo diferente.
     if envio is not None:
         conteudo = envio.getvalue()
         atual = (st.session_state.get("csv_nome"), st.session_state.get("csv_bytes"))
@@ -81,7 +81,7 @@ def obter_dados() -> pd.DataFrame:  # [IA] registro 2
         st.sidebar.success(f"Usando: {st.session_state['csv_nome']}")
         if st.sidebar.button("Voltar ao CSV padrão"):
             del st.session_state["csv_bytes"], st.session_state["csv_nome"]
-            st.session_state["csv_widget_versao"] = versao_envio + 1  # [IA] Limpa o upload ao recriar o campo.
+            st.session_state["csv_widget_versao"] = versao_envio + 1  # [IA] registro 15. Limpa o upload ao recriar o campo.
             st.rerun()
         return carregar_dados(st.session_state["csv_bytes"])
 
@@ -92,15 +92,40 @@ def obter_dados() -> pd.DataFrame:  # [IA] registro 2
     return carregar_dados(CSV_PADRAO)
 
 
-def dados_filtrados(*, manter_itens: bool = False) -> tuple[pd.DataFrame, str]:  # [IA]
-    """Carrega os dados, desenha os filtros na barra lateral e devolve:
-    - uma linha por PEDIDO DE UM VENDEDOR (order_id + seller_id) por padrão,
-      ou todos os itens que passaram pelos filtros com `manter_itens=True`;
-    - um texto descrevendo o período escolhido.
+def consolidar_pedidos(itens: pd.DataFrame) -> pd.DataFrame: 
+    """Consolida os itens filtrados em uma linha por par pedido-vendedor.
+
+    Um item atrasado basta para marcar o pedido como atrasado. Sem flags 0 ou 1,
+    a flag e os dias de atraso ficam nulos. O desvio em dias é o maior entre os
+    itens medidos. A nota do pedido é a primeira avaliação válida de 1 a 5.
     """
-    df = obter_dados()
+    chaves = ["order_id", "seller_id"]
+    validos = itens.dropna(subset=[*chaves, "order_purchase_timestamp"])
+    flags = validos["flag_despacho_atrasado"]
+    flags = flags.where(flags.isin([0, 1]))
+    notas = validos["review_score"]
+
+    return (
+        validos.assign(
+            flag_despacho_atrasado=flags,
+            atraso_despacho_dias=validos["atraso_despacho_dias"].where(flags.notna()),
+            review_score=notas.where(notas.between(1, 5)),
+        )
+        .groupby(chaves, as_index=False, sort=False)
+        .agg(
+            order_purchase_timestamp=("order_purchase_timestamp", "min"),
+            flag_despacho_atrasado=("flag_despacho_atrasado", "max"),
+            atraso_despacho_dias=("atraso_despacho_dias", "max"),
+            review_score=("review_score", "first"),
+        )
+    )
+
+
+def dados_filtrados() -> tuple[pd.DataFrame, str]: 
+    """Aplica os filtros aos itens e devolve os pedidos consolidados e o período."""
+    df = obter_dados()  # [IA] registro 13
     st.sidebar.divider()
-    st.sidebar.title("Filtros")
+    st.sidebar.title("Filtros")  # [IA] registro 12
 
     # Filtro 1: período da compra
     dmin = df["order_purchase_timestamp"].min().date()
@@ -122,20 +147,16 @@ def dados_filtrados(*, manter_itens: bool = False) -> tuple[pd.DataFrame, str]: 
     if sel_cat:
         mask &= df["product_category_name"].isin(sel_cat)
     mask &= df["porte_vendedor"].isin(sel_porte)  # lista vazia => nenhum item
-    itens = df[mask]
-
-    # Unidade de análise: um pedido de um vendedor. Pedidos com vários itens do mesmo
-    # vendedor repetem o atraso e a nota; deduplicar evita contar o mesmo pedido várias vezes.
-    filtrados = itens if manter_itens else itens.drop_duplicates(["order_id", "seller_id"])  # [IA]
+    pedidos = consolidar_pedidos(df.loc[mask]) 
 
     texto_periodo = f"compras de {ini.strftime('%d/%m/%Y')} a {fim.strftime('%d/%m/%Y')}"
-    if filtrados.empty:  # [IA]
+    if pedidos.empty:
         st.warning("Nenhum pedido com os filtros selecionados.")
         st.stop()
-    return filtrados, texto_periodo  # [IA]
+    return pedidos, texto_periodo
 
 
-def resumo_por_vendedor(pedidos: pd.DataFrame) -> pd.DataFrame:  # [IA] registro 1
+def resumo_por_vendedor(pedidos: pd.DataFrame) -> pd.DataFrame:  # [IA] registro 12
     """Uma linha por vendedor, só com pedidos ELEGÍVEIS (despacho com informação).
 
     volume          = pedidos elegíveis (denominador da taxa)
@@ -158,32 +179,21 @@ def resumo_por_vendedor(pedidos: pd.DataFrame) -> pd.DataFrame:  # [IA] registro
     return r
 
 
-# [IA] A ordem define a situação mais grave atingida por um vendedor no período.
+# [IA] registro 15. A ordem define a situação mais grave atingida por um vendedor no período.
 SITUACOES_ACOMPANHAMENTO = ("Regular", "Alerta", "Reincidente")
 
 
 def resumo_mensal_por_vendedor(
-    itens: pd.DataFrame, vol_min: int, lim_taxa: float
-) -> pd.DataFrame:  # [IA]
-    """Calcula os indicadores por vendedor e mês de compra a partir dos itens filtrados."""
-    chaves = ["order_id", "seller_id"]
-    itens_validos = itens.dropna(subset=[*chaves, "order_purchase_timestamp"])
-    flags = itens_validos["flag_despacho_atrasado"]
-
-    # Cada par pedido-vendedor conta uma vez. Se os itens tiverem prazos distintos,
-    # basta um item atrasado para o pedido contar como atraso daquele vendedor.
-    pedidos = (
-        itens_validos.assign(flag_despacho_atrasado=flags.where(flags.isin([0, 1])))
-        .groupby(chaves, as_index=False)
+    pedidos: pd.DataFrame, vol_min: int, lim_taxa: float
+) -> pd.DataFrame:  # [IA] registro 15
+    """Calcula os indicadores por vendedor e mês a partir dos pedidos consolidados."""
+    mensal = ( 
+        pedidos.assign(mes=pedidos["order_purchase_timestamp"].dt.to_period("M"))
+        .groupby(["seller_id", "mes"], as_index=False, sort=True)
         .agg(
-            data_compra=("order_purchase_timestamp", "min"),
-            flag=("flag_despacho_atrasado", "max"),
+            volume=("flag_despacho_atrasado", "count"),
+            atrasados=("flag_despacho_atrasado", "sum"),
         )
-    )
-    pedidos["mes"] = pedidos["data_compra"].dt.to_period("M")
-    mensal = pedidos.groupby(["seller_id", "mes"], as_index=False, sort=True).agg(
-        volume=("flag", "count"),
-        atrasados=("flag", "sum"),
     )
     mensal["atrasados"] = mensal["atrasados"].astype(int)
     mensal["taxa"] = mensal["atrasados"] / mensal["volume"].where(mensal["volume"].gt(0))
@@ -203,7 +213,7 @@ def resumo_mensal_por_vendedor(
     return mensal
 
 
-def cartoes_cobertura(pedidos: pd.DataFrame, resumo: pd.DataFrame, vol_min: int) -> None:  # [IA] registro 1
+def cartoes_cobertura(pedidos: pd.DataFrame, resumo: pd.DataFrame, vol_min: int) -> None:  # [IA] registro 12
     """Cartões com cobertura dos dados e denominadores da análise de despacho."""
     n_total = len(pedidos)
     n_elig = int(pedidos["flag_despacho_atrasado"].notna().sum())
@@ -221,7 +231,7 @@ def cartoes_cobertura(pedidos: pd.DataFrame, resumo: pd.DataFrame, vol_min: int)
               fmt_pct(validos["volume"].sum() / n_elig) if n_elig else "—")
 
 
-def mostrar_conclusao(texto: str) -> None:  # [IA] registro 1
+def mostrar_conclusao(texto: str) -> None:  # [IA] registro 12
     """Mostra a conclusão escrita pela EQUIPE (conclusoes.py). A IA não escreve conclusões."""
     st.divider()
     st.subheader("Conclusão")

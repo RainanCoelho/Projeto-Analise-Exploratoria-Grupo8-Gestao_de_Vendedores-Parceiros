@@ -8,11 +8,11 @@ import streamlit as st
 
 import conclusoes
 from utils import (AZUL, VERMELHO, dados_filtrados, fmt_int, fmt_num, fmt_pct,
-                   mostrar_conclusao, resumo_por_vendedor)  # [IA] registro 1
+                   mostrar_conclusao, resumo_por_vendedor)  # [IA] registro 12
 
-st.set_page_config(page_title="Atraso e avaliação", page_icon="⭐", layout="wide")  # [IA] registro 1
+st.set_page_config(page_title="Atraso e avaliação", page_icon="⭐", layout="wide")  # [IA] registro 12
 
-pedidos, texto_periodo = dados_filtrados()  # [IA] registro 1
+pedidos, texto_periodo = dados_filtrados()  # [IA] registro 12
 
 st.sidebar.divider()
 st.sidebar.subheader("Comparação entre vendedores")
@@ -28,7 +28,7 @@ avaliados = medidos[medidos["review_score"].notna()].copy()
 avaliados["situacao"] = avaliados["flag_despacho_atrasado"].map({0.0: "Despacho no prazo", 1.0: "Despacho atrasado"})
 
 # ---------- Cobertura ----------
-st.subheader("Cobertura dos dados")  # [IA] registro 1
+st.subheader("Cobertura dos dados")  # [IA] registro 12
 c1, c2, c3 = st.columns(3)
 c1.metric("Pedidos com despacho medido", fmt_int(len(medidos)))
 c2.metric("Desses, com nota de avaliação", fmt_int(len(avaliados)))
@@ -40,7 +40,7 @@ if avaliados.empty or avaliados["situacao"].nunique() < 2:
 
 # ---------- Visão 1: pedidos no prazo x atrasados ----------
 st.divider()
-st.subheader("1. Nota dos pedidos: despacho no prazo × atrasado")  # [IA] registro 1
+st.subheader("1. Nota dos pedidos: despacho no prazo × atrasado")  # [IA] registro 12
 resumo_grupo = avaliados.groupby("situacao")["review_score"].agg(media="mean", mediana="median", pedidos="size")
 cols = st.columns(2)
 for col, sit in zip(cols, ["Despacho no prazo", "Despacho atrasado"]):
@@ -64,7 +64,7 @@ st.caption("Cada grupo soma 100%: mostra como as notas se distribuem entre pedid
 
 # ---------- Visão 2: vendedor a vendedor ----------
 st.divider()
-st.subheader("2. Vendedor a vendedor: taxa de atraso × nota média")  # [IA] registro 1
+st.subheader("2. Vendedor a vendedor: taxa de atraso × nota média")  # [IA] registro 12
 resumo = resumo_por_vendedor(pedidos)
 validos = resumo[(resumo["volume"] >= vol_min) & resumo["nota_media"].notna()].copy()
 

@@ -4,9 +4,9 @@ Código gerado/adaptado com IA: ver uso_de_ia.md.
 """
 import streamlit as st
 
-from utils import fmt_int, obter_dados  # [IA] registro 2
+from utils import fmt_int, obter_dados  # [IA] registro 13
 
-st.set_page_config(page_title="Vendedores parceiros", page_icon="🤝", layout="wide")  # [IA] registro 1
+st.set_page_config(page_title="Vendedores parceiros", page_icon="🤝", layout="wide")  # [IA] registro 12
 
 st.title("🤝 Gestão de vendedores parceiros")
 st.write(
@@ -21,7 +21,7 @@ st.markdown(
 """
 )
 
-df = obter_dados()  # [IA] registro 2
+df = obter_dados()  # [IA] registro 13
 c1, c2, c3 = st.columns(3)
 c1.metric("Vendedores na base", fmt_int(df["seller_id"].nunique()))
 c2.metric("Pedidos na base", fmt_int(df["order_id"].nunique()))
