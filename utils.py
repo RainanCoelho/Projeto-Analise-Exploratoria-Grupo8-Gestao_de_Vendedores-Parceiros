@@ -45,7 +45,7 @@ def carregar_dados(fonte) -> pd.DataFrame:  # [IA] registro 2
     if faltando:
         raise ValueError("Colunas ausentes no CSV: " + ", ".join(faltando))
 
-    df = pd.read_csv(abrir(), usecols=COLUNAS)
+    df = pd.read_csv(abrir(), usecols=COLUNAS, dtype={"order_id": str, "seller_id": str})  # [IA]
     df["order_purchase_timestamp"] = pd.to_datetime(df["order_purchase_timestamp"], errors="coerce")
     df = df.dropna(subset=["order_purchase_timestamp"])  # sem data de compra não entra em nenhum filtro
     if df.empty:
@@ -59,23 +59,29 @@ def obter_dados() -> pd.DataFrame:  # [IA] registro 2
     """Escolhe a base: CSV enviado pelo usuário (guardado na sessão, vale para todas as páginas)
     ou, se não houver upload, o CSV do repositório."""
     st.sidebar.subheader("Dados")
+    versao_envio = st.session_state.get("csv_widget_versao", 0)  # [IA]
     envio = st.sidebar.file_uploader(
-        "Testar com outro CSV", type="csv",
+        "Testar com outro CSV", type="csv", key=f"csv_envio_{versao_envio}",  # [IA]
         help="Precisa ter a mesma estrutura da tabela analítica final (saída do pipeline), "
              f"com as colunas: {', '.join(COLUNAS)}.")
 
-    if envio is not None and st.session_state.get("csv_nome") != envio.name:
-        try:
-            carregar_dados(envio.getvalue())  # valida antes de adotar
-            st.session_state["csv_bytes"] = envio.getvalue()
-            st.session_state["csv_nome"] = envio.name
-        except ValueError as erro:
-            st.sidebar.error(f"CSV não aceito. {erro}")
+    # [IA] Um arquivo reenviado com o mesmo nome pode ter conteúdo diferente.
+    if envio is not None:
+        conteudo = envio.getvalue()
+        atual = (st.session_state.get("csv_nome"), st.session_state.get("csv_bytes"))
+        if (envio.name, conteudo) != atual:
+            try:
+                carregar_dados(conteudo)  # valida antes de adotar
+                st.session_state["csv_bytes"] = conteudo
+                st.session_state["csv_nome"] = envio.name
+            except ValueError as erro:
+                st.sidebar.error(f"CSV não aceito. {erro}")
 
     if "csv_bytes" in st.session_state:
         st.sidebar.success(f"Usando: {st.session_state['csv_nome']}")
         if st.sidebar.button("Voltar ao CSV padrão"):
             del st.session_state["csv_bytes"], st.session_state["csv_nome"]
+            st.session_state["csv_widget_versao"] = versao_envio + 1  # [IA] Limpa o upload ao recriar o campo.
             st.rerun()
         return carregar_dados(st.session_state["csv_bytes"])
 
@@ -86,9 +92,10 @@ def obter_dados() -> pd.DataFrame:  # [IA] registro 2
     return carregar_dados(CSV_PADRAO)
 
 
-def dados_filtrados() -> tuple[pd.DataFrame, str]:  # [IA] registro 2
+def dados_filtrados(*, manter_itens: bool = False) -> tuple[pd.DataFrame, str]:  # [IA]
     """Carrega os dados, desenha os filtros na barra lateral e devolve:
-    - uma linha por PEDIDO DE UM VENDEDOR (order_id + seller_id) já filtrada;
+    - uma linha por PEDIDO DE UM VENDEDOR (order_id + seller_id) por padrão,
+      ou todos os itens que passaram pelos filtros com `manter_itens=True`;
     - um texto descrevendo o período escolhido.
     """
     df = obter_dados()
@@ -119,13 +126,13 @@ def dados_filtrados() -> tuple[pd.DataFrame, str]:  # [IA] registro 2
 
     # Unidade de análise: um pedido de um vendedor. Pedidos com vários itens do mesmo
     # vendedor repetem o atraso e a nota; deduplicar evita contar o mesmo pedido várias vezes.
-    pedidos = itens.drop_duplicates(["order_id", "seller_id"])
+    filtrados = itens if manter_itens else itens.drop_duplicates(["order_id", "seller_id"])  # [IA]
 
     texto_periodo = f"compras de {ini.strftime('%d/%m/%Y')} a {fim.strftime('%d/%m/%Y')}"
-    if pedidos.empty:
+    if filtrados.empty:  # [IA]
         st.warning("Nenhum pedido com os filtros selecionados.")
         st.stop()
-    return pedidos, texto_periodo
+    return filtrados, texto_periodo  # [IA]
 
 
 def resumo_por_vendedor(pedidos: pd.DataFrame) -> pd.DataFrame:  # [IA] registro 1
@@ -149,6 +156,51 @@ def resumo_por_vendedor(pedidos: pd.DataFrame) -> pd.DataFrame:  # [IA] registro
     r["taxa"] = r["atrasados"] / r["volume"]
     r["id_curto"] = r["seller_id"].str[:8]
     return r
+
+
+# [IA] A ordem define a situação mais grave atingida por um vendedor no período.
+SITUACOES_ACOMPANHAMENTO = ("Regular", "Alerta", "Reincidente")
+
+
+def resumo_mensal_por_vendedor(
+    itens: pd.DataFrame, vol_min: int, lim_taxa: float
+) -> pd.DataFrame:  # [IA]
+    """Calcula os indicadores por vendedor e mês de compra a partir dos itens filtrados."""
+    chaves = ["order_id", "seller_id"]
+    itens_validos = itens.dropna(subset=[*chaves, "order_purchase_timestamp"])
+    flags = itens_validos["flag_despacho_atrasado"]
+
+    # Cada par pedido-vendedor conta uma vez. Se os itens tiverem prazos distintos,
+    # basta um item atrasado para o pedido contar como atraso daquele vendedor.
+    pedidos = (
+        itens_validos.assign(flag_despacho_atrasado=flags.where(flags.isin([0, 1])))
+        .groupby(chaves, as_index=False)
+        .agg(
+            data_compra=("order_purchase_timestamp", "min"),
+            flag=("flag_despacho_atrasado", "max"),
+        )
+    )
+    pedidos["mes"] = pedidos["data_compra"].dt.to_period("M")
+    mensal = pedidos.groupby(["seller_id", "mes"], as_index=False, sort=True).agg(
+        volume=("flag", "count"),
+        atrasados=("flag", "sum"),
+    )
+    mensal["atrasados"] = mensal["atrasados"].astype(int)
+    mensal["taxa"] = mensal["atrasados"] / mensal["volume"].where(mensal["volume"].gt(0))
+    mensal["volume_minimo_atingido"] = mensal["volume"].ge(vol_min)
+    em_alerta = mensal["volume_minimo_atingido"] & mensal["taxa"].ge(lim_taxa)
+
+    mes_anterior = mensal.groupby("seller_id")["mes"].shift()
+    alerta_anterior = em_alerta.groupby(mensal["seller_id"]).shift(fill_value=False)
+    reincidente = em_alerta & alerta_anterior & mensal["mes"].eq(mes_anterior + 1)
+
+    mensal["situacao"] = "Regular"
+    mensal.loc[em_alerta, "situacao"] = "Alerta"
+    mensal.loc[reincidente, "situacao"] = "Reincidente"
+    mensal["situacao"] = pd.Categorical(
+        mensal["situacao"], categories=SITUACOES_ACOMPANHAMENTO, ordered=True
+    )
+    return mensal
 
 
 def cartoes_cobertura(pedidos: pd.DataFrame, resumo: pd.DataFrame, vol_min: int) -> None:  # [IA] registro 1
